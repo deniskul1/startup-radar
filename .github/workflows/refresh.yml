@@ -1,0 +1,22 @@
+name: Find new startups and jobs
+on:
+  schedule:
+    - cron: '23 10,22 * * *' # every 12 hours, off the hour because GitHub is busiest at :00
+  workflow_dispatch: # adds a "Run workflow" button
+permissions:
+  contents: read
+concurrency:
+  group: refresh
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --omit=dev --ignore-scripts
+      - run: node refresh.js
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

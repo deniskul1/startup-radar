@@ -1,0 +1,22 @@
+{
+  "name": "startup-radar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Finds freshly funded US/Canada startups and the intern / junior engineering roles they have open.",
+  "scripts": {
+    "start": "node server.js",
+    "refresh": "node refresh.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4"
+  }
+}
