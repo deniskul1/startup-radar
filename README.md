@@ -2,7 +2,7 @@
 
 Finds US and Canadian startups that raised money in the last 90 days, then checks each one's job board for intern and junior software roles.
 
-**Start:** double-click `Start Startup Radar.command`, or run `node server.js` and open http://localhost:4477. Needs Node 22+. The first start installs its libraries. Everything except **Write with AI** works without an account.
+**Start:** double-click `Start Startup Radar.command`, or run `node server.js` and open http://localhost:4477. Needs Node 22+. The first start installs its libraries. No account needed.
 
 ## Automatic search every 12 hours
 Without setup, results live in `data/` and refresh only while the app is open. To keep searching with your computer off:
@@ -22,8 +22,9 @@ GitHub Actions (every 12h) -> refresh.js -> Postgres (Supabase) -> server.js on 
 | `rounds` | Funding rounds, so a second raise is kept as history |
 | `jobs` | Every role seen, with `first_seen`, `last_seen` and `closed_at` |
 | `runs` | One row per search: sources that answered, new and closed roles |
+| `visitors` | One scrambled number per browser per month |
 
-A role is closed only after 30 hours missing, and only if its job site answered, so one failed request doesn't wipe good data. If a job site doesn't answer twice in one search, its roles from the last 3 days are kept. A search that finds under 40% of the previous startups is rejected. Your resume, notes and saved companies are never sent to the database.
+A role is closed only after 30 hours missing, and only if its job site answered, so one failed request doesn't wipe good data. If a job site doesn't answer twice in one search, its roles from the last 3 days are kept. A search that finds under 40% of the previous startups is rejected.
 
 A full search takes about six minutes, because Y Combinator's job pages are read slowly to stay within its request limit.
 
@@ -44,11 +45,12 @@ GitHub turns off schedules in public repositories after 60 days without activity
 - Levels are read from job titles and descriptions, so read the posting before applying.
 - YC amounts are YC's standard $500K deal, not a separate round.
 
-Message drafts use `data/profile.json`, which was filled in from your resume. Edit it under **My details**. Drafts pick the project closest to each startup and only mention skills found in both your resume and the posting.
+## Saved companies
+Save, Applied and Hide are kept in your browser's local storage. They are never sent to the server or shared between browsers, and clearing site data removes them.
 
-## Write with AI
-Sign in once: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. Usage is billed to your Claude Console account. Pressing it sends your resume text, name, email and the posting to Anthropic. It uses Claude Opus 5.6, which keeps requests for 30 days, and falls back to another Claude model if a request is declined.
+## Running it as a website
+Set `DATABASE_URL` and `PUBLIC=1`, then run `node server.js`. Public mode is read-only: visitors can't start a search. It listens on `PORT`.
 
-**Copy prompt for any AI** needs no setup: paste the result into any chatbot.
+**Visitor count:** each browser makes a random number and sends it once a month. The server stores only a hash of that number and the month: no names, IP addresses or saved companies. To see the monthly average on the site, set `STATS_KEY` to a long random string (16+ characters) and open the site once with `#stats=YOUR_KEY` on the end. That browser then shows the numbers in the footer and isn't counted. The copy on your own computer always shows them.
 
-Your saved companies and notes are in `data/my-tracker.json`. Tests: `npm test`.
+Tests: `npm test`.

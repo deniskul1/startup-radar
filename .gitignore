@@ -1,4 +1,4 @@
-# Personal: resume details, saved companies, notes, passwords
+# Local results and passwords
 data/
 .env
 .env.*

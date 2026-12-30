@@ -52,16 +52,21 @@ create table if not exists jobs (
   level        text not null check (level in ('intern', 'junior', 'possible', 'experienced')),
   software     boolean not null,
   years        int,
-  skills       jsonb not null default '[]',
   pay          text,
   visa         text,
   age          text,                        -- YC gives only "5 months", not a date
   posted_at    timestamptz,
-  description  text,
   first_seen   timestamptz not null,
   last_seen    timestamptz not null,
   closed_at    timestamptz,                 -- set once a job has been gone for over a day
   last_run     bigint not null references runs(id)
+);
+
+-- One row per browser per month. No names, addresses or IPs: just a scrambled random number.
+create table if not exists visitors (
+  month        text not null,               -- e.g. "2026-12"
+  visitor      text not null,
+  primary key (month, visitor)
 );
 
 create index if not exists rounds_startup on rounds (startup_id, announced_at desc);
@@ -76,3 +81,4 @@ alter table runs enable row level security;
 alter table startups enable row level security;
 alter table rounds enable row level security;
 alter table jobs enable row level security;
+alter table visitors enable row level security;

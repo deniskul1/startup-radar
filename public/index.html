@@ -41,19 +41,14 @@ select,input,textarea{min-height:44px;border:1px solid var(--line);border-radius
 .lv{font-size:13px;font-weight:650;padding-top:2px;color:var(--dim)}.lv.hot{color:var(--red)}
 .none{margin:0;color:var(--dim);font-size:15px}
 .row{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-.more{grid-column:1/-1;border-top:1px solid var(--line);margin-top:10px;padding-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 28px}
-.more h3{font-size:15px;margin:0 0 6px}.more textarea{width:100%;min-height:190px;font-size:15px;line-height:1.45;resize:vertical}.more a{color:inherit}
-.more ul:not(.jobs){margin:0;padding-left:18px;font-size:15px}.warn{font-size:14px;margin:0 0 8px}
-.more code{overflow-wrap:anywhere;user-select:all;font-size:13px}.link{background:none;border:0;padding:4px 0;text-decoration:underline;min-height:32px}
+.warn{font-size:14px;margin:0 0 8px}
 .empty{background:var(--panel);padding:36px 20px;text-align:center}
 #bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-bottom:12px}#bar i{display:block;height:100%;width:0;background:var(--red)}
-dialog{border:0;border-radius:10px;background:var(--panel);color:var(--ink);width:min(480px,92vw);padding:22px}dialog::backdrop{background:#000a}
-dialog label{display:block;font-size:14px;margin-top:12px}dialog input:not([type=checkbox]),dialog textarea{width:100%}dialog textarea{min-height:96px;font-size:15px}
 #err{color:var(--red);font-weight:600}footer{color:var(--dim);font-size:14px;padding:0 0 40px;max-width:80ch}
 [hidden]{display:none!important}
-@media(max-width:760px){.co,.more{grid-template-columns:minmax(0,1fr)}.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs .n{font-size:32px}.filters select{flex:1 1 40%}h1{font-size:28px}}
+@media(max-width:760px){.co{grid-template-columns:minmax(0,1fr)}.tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.tabs .n{font-size:32px}.filters select{flex:1 1 40%}h1{font-size:28px}}
 </style></head><body><div class="wrap">
-<header><h1>Startup Radar</h1><p id="when" role="status"></p><button id="me">My details</button><button id="refresh">Refresh</button></header>
+<header><h1>Startup Radar</h1><p id="when" role="status"></p><button id="refresh" hidden>Refresh</button></header>
 <div id="bar" hidden><i></i></div><p id="err" role="alert" hidden></p>
 <div class="tabs" role="tablist" aria-label="Groups" id="tabs"></div>
 <p class="hint" id="hint"></p>
@@ -66,26 +61,22 @@ dialog label{display:block;font-size:14px;margin-top:12px}dialog input:not([type
 <label class="check" id="techwrap"><input type="checkbox" id="tech"> Include non-software companies</label>
 </div>
 <div id="list"></div><p style="text-align:center"><button id="showmore" hidden>Show more</button></p>
-<footer id="foot"></footer></div>
-<dialog id="dlg" aria-labelledby="dt"><form method="dialog"><h2 id="dt">My details</h2><p class="hint">Taken from your resume and used in message drafts. Saved only on this computer.</p>
-<label>Name<input id="p-name" autocomplete="name"></label><label>How you describe yourself (“I’m Sam, …”)<input id="p-school"></label><label>Graduation<input id="p-graduates"></label><label>Email<input id="p-email" type="email"></label><label>GitHub or portfolio link<input id="p-link" type="url" placeholder="https://github.com/…"></label><label>When you can start<input id="p-start" placeholder="e.g. in May 2027"></label><label>Skills, separated by commas<textarea id="p-skills"></textarea></label><div id="p-projects"></div><label>Full resume text, used by Write with AI<textarea id="p-resume" style="min-height:180px"></textarea></label>
-<div class="row" style="margin-top:18px"><button class="go" value="save">Save</button><button value="cancel" formnovalidate>Cancel</button></div></form></dialog>
+<footer><p id="foot"></p><p>Your list is kept in this browser only. Clearing site data removes it.<span id="stats" hidden></span></p></footer></div>
 <script type="module">
-import { draft, pickProject, pickRole } from '/draft.js';
 {
 const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const safe=u=>/^https?:\/\//i.test(u||'')?esc(u):'#';
 const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
-const TABS=[['apply','Apply now','An intern or junior software role is open at each of these. Postings go fast, so start with the newest.'],['pitch','Hiring engineers','Software roles are open, but none is labelled for beginners. Message a founder and ask about an internship.'],['early','Just funded','No software role found yet. They may be about to hire, so a short message now can land before a posting does.'],['mine','My list','Companies you saved, applied to or contacted.']];
+const TABS=[['apply','Apply now','An intern or junior software role is open at each of these. Postings go fast, so start with the newest.'],['pitch','Hiring engineers','Software roles are open, but none is labelled for beginners. Worth checking whether they take interns.'],['early','Just funded','No software role found yet. They may be about to hire, so save the ones you like and check back.'],['mine','My list','Companies you saved or applied to.']];
 const LV={intern:'Intern',junior:'Junior',possible:'Open level',experienced:'Senior+'};
-let S={data:null,tracker:{},me:{},texts:{},notes:{},tab:store.get('tab','apply'),open:null,limit:40}, timer;
+let S={data:null,list:store.get('list',{}),tab:store.get('tab','apply'),open:null,limit:40}, timer;
 const F=['q','country','age','stage','sort'];
 const day=d=>new Date(d).toLocaleDateString(undefined,{month:'short',day:'numeric'});
 const ago=d=>{const n=Math.floor((Date.now()-new Date(d))/864e5);return n<1?'today':n<2?'yesterday':n<60?n+' days ago':Math.round(n/30)+' months ago'};
-const st=c=>S.tracker[c.id]?.status||'';
+const st=c=>S.list[c.id]||'';
 const isNew=x=>S.data.firstRun!==x.firstSeen&&Date.now()-new Date(x.firstSeen)<3*864e5;
 async function api(p,b){const r=await fetch(p,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
-const fail=e=>{$('err').hidden=!e;$('err').textContent=e?(e instanceof TypeError?'Can’t reach the app. Is its Terminal window still open?':e.message||e):''};
+const fail=e=>{$('err').hidden=!e;$('err').textContent=e?(e instanceof TypeError?'Can’t reach the app. Check your connection and try again.':e.message||e):''};
 
 function matches(c){
   const q=$('q').value.trim().toLowerCase();
@@ -97,28 +88,9 @@ function matches(c){
   if(s==='early'&&!(/seed|Series [AB]|Y Comb/i.test(c.stage||'')||(!c.stage&&c.usd&&c.usd<6e7)))return false;
   return c.techy||$('tech').checked||!!st(c);
 }
-const inTab=(c,t)=>t==='mine'?['saved','applied','contacted'].includes(st(c)):c.tier===t&&st(c)!=='hidden';
+const inTab=(c,t)=>t==='mine'?['saved','applied'].includes(st(c)):c.tier===t&&st(c)!=='hidden';
 const jobLi=j=>`<li><a href="${safe(j.url)}" target="_blank" rel="noopener noreferrer"><span class="lv ${/intern|junior/.test(j.level)?'hot':''}">${LV[j.level]}</span><span class="t">${esc(j.title)}</span><small>${esc([j.location||'Location not given',j.years!=null&&j.level!=='intern'?(j.years?j.years+'+ years asked':'No experience needed'):'',j.posted?'posted '+ago(j.posted):j.age?'posted '+j.age.replace(/\bmo$/,'month(s)')+' ago':'',j.pay,j.software?'':'not software'].filter(Boolean).join(' · '))}</small></a></li>`;
 
-const why=c=>{const x=pickProject(c,S.me,pickRole(c,S.me));return `<p class="meta">${x?`Uses your ${esc(x.name)} project as the closest fit. `:'Add your projects under My details. '}Fill in anything in [brackets] and attach your resume.</p>`};
-const SIGNIN=`<div class="meta"><b>One-time setup for Write with AI</b><br>In Terminal, install Anthropic’s sign-in tool:<br><code>curl -fsSL https://platform.claude.com/install/ant.sh | sh</code><br>Then sign in with a Claude Console account:<br><code>ant auth login</code> (if that isn’t found: <code>~/.local/bin/ant auth login</code>)<br>Usage is billed to that account, not to a claude.ai plan. Or skip setup and use “Copy prompt for any AI”.</div>`;
-const clip=async(b,t,ok,box)=>{try{await navigator.clipboard.writeText(t);b.textContent=ok}catch{if(box)box.select();b.textContent='Couldn’t copy. Press ⌘C'}};
-async function writeAI(id,b,a){
-  const wish=a.querySelector('[data-wish]').value;b.disabled=true;b.textContent='Writing…';let note;
-  try{const r=await api('/api/write',{id,wish});S.texts[id]=r.message;note=`<p class="meta">Written by AI from your resume and their posting. Read it before you send it.${r.check.length?` <b>Check these, I couldn’t find them in your resume or their posting:</b> ${esc(r.check.join('; '))}.`:''}</p>`}
-  catch(e){note=e.message==='signin'?SIGNIN:`<p class="meta" role="alert"><b>${esc(e instanceof TypeError?'Can’t reach the app. Is its Terminal window still open?':e.message)}</b></p>`}
-  S.notes[id]=note;const now=$('list').querySelector(`[data-id="${id}"]`);if(!now?.querySelector('[data-draft]'))return;
-  now.querySelector('[data-draft]').value=S.texts[id]??now.querySelector('[data-draft]').value;now.querySelector('[data-info]').innerHTML=note;
-  const n=now.querySelector('[data-act=ai]');n.disabled=false;n.textContent=S.texts[id]?'Write another':'Write with AI';
-}
-function details(c){
-  const li=q=>'https://www.linkedin.com/search/results/people/?keywords='+encodeURIComponent(q);
-  const people=(c.founders.length?c.founders:['founder']).map(f=>`<li><a href="${esc(li(f+' '+c.name))}" target="_blank" rel="noopener noreferrer">${c.founders.length?esc(f)+' on LinkedIn':'Search LinkedIn for the founders'}</a></li>`).join('');
-  return `<div class="more"><div><h3>Message draft</h3><textarea data-draft aria-label="Message draft">${esc(S.texts[c.id]??draft(c,S.me))}</textarea><div data-info>${S.notes[c.id]??why(c)}</div><input data-wish aria-label="What to change" placeholder="Optional: shorter, mention a hackathon…" style="width:100%" maxlength="500"><div class="row"><button data-act="ai" class="go">Write with AI</button><button data-act="copy">Copy message</button><button data-act="prompt">Copy prompt for any AI</button></div></div>
-  <div><h3>People</h3><ul>${people}</ul><h3 style="margin-top:14px">Funding source</h3><ul>${c.sources.map(s=>`<li><a href="${safe(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.name)}</a></li>`).join('')}</ul>
-  <h3 style="margin-top:14px">My notes</h3><textarea data-note style="min-height:84px" aria-label="My notes">${esc(S.tracker[c.id]?.note)}</textarea></div>
-  ${c.jobs.length>3?`<div style="grid-column:1/-1"><h3>All ${c.jobs.length} technical roles</h3><ul class="jobs">${c.jobs.map(jobLi).join('')}</ul></div>`:''}</div>`;
-}
 function card(c){
   const open=S.open===c.id, s=st(c), yc=c.ycBatch&&c.stage==='Y Combinator';
   const money=yc?`<b>YC ${esc(c.ycBatch)}</b>`:`<b>${esc(c.amount||'Amount undisclosed')}</b>${c.stage?' '+esc(c.stage):''} · ${day(c.date)}`;
@@ -126,8 +98,8 @@ function card(c){
   const link=(u,t,k='')=>u?`<a class="btn ${k}" href="${safe(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`:'';
   const b=(v,t)=>`<button data-status="${v}" aria-pressed="${s===v}">${t}</button>`;
   return `<article class="co" data-id="${esc(c.id)}"><div><h2>${esc(c.name)}</h2>${isNew(c)?'<span class="tag">New</span>':c.jobs.some(isNew)?'<span class="tag">New role</span>':''}<p class="meta">${money} · ${esc(place)}${c.team?` · ${+c.team} people`:''}</p><p class="about">${esc(c.about)}</p></div>
-  <div>${c.matchedBy==='matched by description'?'<p class="warn meta">Job board found by name. Check it’s the same company.</p>':''}${c.jobs.length?`<ul class="jobs">${c.jobs.slice(0,3).map(jobLi).join('')}</ul>`:`<p class="none">${c.board?(c.totalJobs?'Hiring, but no technical roles listed.':'Job board found, nothing open in the US or Canada.'):'No job board found.'}</p>`}</div>
-  <div class="row">${link(c.board||c.careers,c.board?'Job board':'Careers page')}${link(c.website,'Website')}${b('saved','Save')}${b('applied','Applied')}${b('contacted','Contacted')}${b('hidden','Hide')}<button data-act="more" aria-expanded="${open}">${open?'Close':c.jobs.length>3?`Message and all ${c.jobs.length} roles`:'Write a message'}</button></div>${open?details(c):''}</article>`;
+  <div>${c.matchedBy==='matched by description'?'<p class="warn meta">Job board found by name. Check it’s the same company.</p>':''}${c.jobs.length?`<ul class="jobs">${(open?c.jobs:c.jobs.slice(0,3)).map(jobLi).join('')}</ul>`:`<p class="none">${c.board?(c.totalJobs?'Hiring, but no technical roles listed.':'Job board found, nothing open in the US or Canada.'):'No job board found.'}</p>`}</div>
+  <div class="row">${link(c.board||c.careers,c.board?'Job board':'Careers page')}${link(c.website,'Website')}${link(c.sources[0]?.url,'Funding news')}${b('saved','Save')}${b('applied','Applied')}${b('hidden','Hide')}${c.jobs.length>3?`<button data-act="more" aria-expanded="${open}">${open?'Show fewer':`All ${c.jobs.length} roles`}</button>`:''}</div></article>`;
 }
 function render(){
   const D=S.data; if(!D){$('tabs').innerHTML='';$('list').innerHTML='<div class="empty">Collecting startups for the first time. This takes about six minutes.</div>';return}
@@ -148,32 +120,34 @@ function status(p){
   if(p.error)fail('Refresh failed: '+p.error);
   clearTimeout(timer); timer=setTimeout(poll,run?1000:60000); S.run=run;
 }
-async function load(){const r=await api('/api/data');S.data=r.data;S.tracker=r.tracker;S.me=r.profile;render();status(r.progress)}
+async function load(){const r=await api('/api/data');S.data=r.data;$('refresh').hidden=!r.canRefresh;render();status(r.progress)}
 async function poll(){try{const was=S.run,p=await api('/api/progress');if(was&&!p.running){await load();return}status(p);if(!p.error)fail()}catch(e){fail(e);timer=setTimeout(poll,5000)}}
-async function track(id,b){try{S.tracker=await api('/api/track',{id,...b});fail();return true}catch(e){fail(e);return false}}
+function mark(id,v){S.list=store.get('list',{});if(v)S.list[id]=v;else delete S.list[id];store.set('list',S.list)}
+addEventListener('storage',e=>{if(e.key==='list'){S.list=store.get('list',{});render()}}); // keeps two open tabs in step
+async function visit(){
+  // The owner opens the site once with #stats=KEY to see visitor numbers and stop being counted.
+  const k=location.hash.match(/^#stats=(.+)$/);if(k){store.set('stats',decodeURIComponent(k[1]));history.replaceState(null,'',location.pathname)}
+  const month=new Date().toISOString().slice(0,7),key=store.get('stats',''),local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  try{
+    if(key||local){const r=await fetch('/api/stats',{headers:{'x-stats-key':key}}),v=r.ok&&await r.json();if(v){$('stats').hidden=false;$('stats').textContent=` Only you see this: ${v.average} users a month on average, ${v.month} so far this month.`;return}}
+    if(store.get('seen','')===month)return;
+    let id=store.get('id','');if(!id){id=[...crypto.getRandomValues(new Uint8Array(18))].map(x=>x.toString(16).padStart(2,'0')).join('');store.set('id',id)}
+    await api('/api/visit',{id});store.set('seen',month);
+  }catch{/* counting never gets in the way */}
+}
 
 F.forEach(k=>{const v=store.get('f-'+k,null);if(k!=='q'&&v!=null)$(k).value=v;$(k).addEventListener('input',()=>{if(k!=='q')store.set('f-'+k,$(k).value);S.limit=40;render()})});
 $('tech').onchange=render;
 $('tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;S.tab=b.dataset.tab;S.limit=40;S.open=null;store.set('tab',S.tab);render();$('tabs').querySelector(`[data-tab=${S.tab}]`).focus()};
 $('showmore').onclick=()=>{S.limit+=40;render()};
 $('refresh').onclick=async()=>{try{fail();status(await api('/api/refresh',{}))}catch(e){fail(e)}};
-$('foot').onclick=async e=>{if(e.target.id!=='unhide')return;for(const c of S.data.companies)if(st(c)==='hidden')await track(c.id,{status:''});render()};
-$('list').onclick=async e=>{
+$('foot').onclick=e=>{if(e.target.id!=='unhide')return;for(const c of S.data.companies)if(st(c)==='hidden')mark(c.id,'');render()};
+$('list').onclick=e=>{
   const b=e.target.closest('button'),a=e.target.closest('.co');if(!b||!a)return;const id=a.dataset.id;
-  if(b.dataset.status){if(await track(id,{status:S.tracker[id]?.status===b.dataset.status?'':b.dataset.status}))render()}
+  if(b.dataset.status){mark(id,S.list[id]===b.dataset.status?'':b.dataset.status);render()}
   else if(b.dataset.act==='more'){S.open=S.open===id?null:id;render();$('list').querySelector(`[data-id="${id}"] [data-act=more]`)?.focus()}
-  else if(b.dataset.act==='ai')writeAI(id,b,a);
-  else if(b.dataset.act==='prompt'){try{clip(b,(await api('/api/prompt',{id,wish:a.querySelector('[data-wish]').value})).prompt,'Copied. Paste it into your AI')}catch(e){fail(e)}}
-  else if(b.dataset.act==='copy'){const t=a.querySelector('[data-draft]');clip(b,t.value,/\[[^\]]+\]/.test(t.value)?'Copied. Fill in the [brackets]':'Copied',t)}
 };
-$('list').addEventListener('input',e=>{if(e.target.matches('[data-draft]'))S.texts[e.target.closest('.co').dataset.id]=e.target.value});
-$('list').addEventListener('change',e=>{if(e.target.matches('[data-note]'))track(e.target.closest('.co').dataset.id,{note:e.target.value})});
-const P=['name','school','graduates','email','link','start'];
-$('me').onclick=()=>{const m=S.me,old=store.get('me',{});P.forEach(k=>$('p-'+k).value=m[k]||old[k]||'');$('p-skills').value=(m.skills||[]).join(', ');$('p-resume').value=m.resume||'';
-  $('p-projects').innerHTML=(m.projects||[]).map((x,i)=>`<label>${esc(x.name)}<textarea data-p="${i}">${esc(x.line)}</textarea></label><label class="check" style="display:flex;margin:0"><input type="checkbox" data-on="${i}" ${x.off?'':'checked'}> Use in messages</label>`).join('');$('dlg').returnValue='';$('dlg').showModal()};
-$('dlg').onclose=async()=>{if($('dlg').returnValue!=='save')return;
-  const m={...S.me,...Object.fromEntries(P.map(k=>[k,$('p-'+k).value.trim()])),resume:$('p-resume').value,skills:$('p-skills').value.split(',').map(x=>x.trim()).filter(Boolean),projects:(S.me.projects||[]).map((x,i)=>({...x,line:$('p-projects').querySelector(`[data-p="${i}"]`).value.trim(),off:!$('p-projects').querySelector(`[data-on="${i}"]`).checked}))};
-  try{S.me=await api('/api/profile',m);fail();render()}catch(e){fail(e)}};
 load().catch(fail);
+visit();
 }
 </script></body></html>

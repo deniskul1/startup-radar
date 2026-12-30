@@ -4,24 +4,23 @@ import { PGlite } from '@electric-sql/pglite'; // real Postgres, running in memo
 import { explain, postgres } from '../lib/store.js';
 import { carryOver } from '../lib/jobs.js';
 
-const job = (n, o = {}) => ({ title: `Role ${n}`, url: `https://jobs.example.com/${n}`, location: 'Toronto', remote: false, posted: '2026-12-01T00:00:00.000Z', software: true, level: 'intern', years: null, skills: ['Python'], ...o });
+const job = (n, o = {}) => ({ title: `Role ${n}`, url: `https://jobs.example.com/${n}`, location: 'Toronto', remote: false, posted: '2026-12-01T00:00:00.000Z', software: true, level: 'intern', years: null, ...o });
 const co = (id, jobs = [], o = {}) => ({ id, name: id, usd: 5e6, amount: '$5M', stage: 'Seed', date: '2026-12-01T00:00:00.000Z', place: 'Toronto', country: 'CA', about: 'Robots', founders: ['Ann Lee'], website: null, sources: [{ name: 'BetaKit', url: 'https://betakit.com/x' }], jobs, totalJobs: jobs.length, counts: { intern: jobs.length }, tier: jobs.length ? 'apply' : 'early', techy: true, score: 10, ...o });
 const at = h => new Date(Date.UTC(2026, 11, 1, h)).toISOString();
 async function fresh() {
   const db = new PGlite(), s = postgres(async () => db);
-  return { db, s, save: (h, companies, postings = {}) => s.save({ now: at(h), sources: { BetaKit: 1 }, skipped: { abroad: 0, unknownCountry: 0 }, companies: structuredClone(companies), postings }), rows: async sql => (await db.query(sql)).rows };
+  return { db, s, save: (h, companies) => s.save({ now: at(h), sources: { BetaKit: 1 }, skipped: { abroad: 0, unknownCountry: 0 }, companies: structuredClone(companies) }), rows: async sql => (await db.query(sql)).rows };
 }
 
 test('what goes in comes back out', async () => {
   const { s, save } = await fresh();
   assert.equal(await s.load(), null);
-  await save(0, [co('acme', [job(1), job(2, { level: 'junior' })], { score: 5 }), co('beta', [], { usd: null, amount: null, score: 9 })], { [job(1).url]: 'Build\0 robots' });
+  await save(0, [co('acme', [job(1), job(2, { level: 'junior' })], { score: 5 }), co('beta', [], { about: 'Nul\0 byte', usd: null, amount: null, score: 9 })]);
   const d = await s.load();
   assert.deepEqual(d.companies.map(c => c.id), ['beta', 'acme']);
   const { firstSeen, lastSeen, ...j } = d.companies[1].jobs[0];
   assert.deepEqual({ ...job(1), age: null, pay: null, visa: null }, j);
   assert.equal(firstSeen, at(0)); assert.equal(lastSeen, at(0)); assert.equal(d.companies[1].usd, 5e6); assert.equal(d.companies[0].usd, null);
-  assert.equal(await s.posting(job(1).url), 'Build robots'); assert.equal(await s.posting('nope'), '');
 });
 test('new roles are counted and keep their first-seen date', async () => {
   const { s, save } = await fresh();
@@ -62,10 +61,10 @@ test('a broken search leaves the last good results alone', async () => {
   assert.equal((await s.load()).updated, at(0)); assert.equal((await rows('select * from runs')).length, 1);
 });
 test('the public Supabase API can read nothing', async () => {
-  const { save, rows } = await fresh();
-  await save(0, [co('acme', [job(1)])]);
+  const { s, save, rows } = await fresh();
+  await save(0, [co('acme', [job(1)])]); await s.visit('x');
   await rows('create role anon'); await rows('grant select, insert, update, delete on all tables in schema public to anon'); await rows('set role anon');
-  for (const t of ['runs', 'startups', 'rounds', 'jobs']) assert.equal((await rows(`select * from ${t}`)).length, 0);
+  for (const t of ['runs', 'startups', 'rounds', 'jobs', 'visitors']) assert.equal((await rows(`select * from ${t}`)).length, 0);
 });
 test('roles on a site that is not answering are kept for 3 days', async () => {
   const { s, save, rows } = await fresh();
@@ -83,4 +82,12 @@ test('roles on a site that is not answering are kept for 3 days', async () => {
 test('connection mistakes get a useful hint', () => {
   assert.match(explain(new Error('(ENOTFOUND) tenant/user postgres.abc not found')), /doesn’t recognise this project/);
   assert.match(explain(Object.assign(new Error('x'), { code: '28P01' })), /password is wrong/);
+});
+test('visitors count once a month, without storing the id', async () => {
+  const { s, rows } = await fresh(); await s.setup();
+  assert.deepEqual(await s.visitors(at(0)), { month: 0, average: 0, months: 0 });
+  for (const [id, m] of [['a', 10], ['a', 10], ['b', 10], ['a', 11], ['b', 11], ['c', 11], ['d', 11], ['a', 12]]) await s.visit(id, `2026-${m}-05T00:00:00Z`);
+  assert.deepEqual(await s.visitors('2026-12-20T00:00:00Z'), { month: 1, average: 3, months: 2 }); // (2 + 4) / 2
+  const all = await rows('select visitor from visitors');
+  assert.equal(new Set(all.map(r => r.visitor)).size, 7); // the same browser can't be followed between months
 });
