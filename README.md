@@ -49,7 +49,7 @@ GitHub turns off schedules in public repositories after 60 days without activity
 Save, Applied and Hide are kept in your browser's local storage. They are never sent to the server or shared between browsers, and clearing site data removes them.
 
 ## Running it as a website
-Set `DATABASE_URL` and `PUBLIC=1`, then run `node server.js`. Public mode is read-only: visitors can't start a search. It listens on `PORT`.
+Set `DATABASE_URL` and `PUBLIC=1`, then run `node server.js`. Public mode is read-only, and there is no way to start a search from the site. It listens on `PORT`.
 
 **Visitor count:** each browser makes a random number and sends it once a month. The server stores only a hash of that number and the month: no names, IP addresses or saved companies. To see the monthly average on the site, set `STATS_KEY` to a long random string (16+ characters) and open the site once with `#stats=YOUR_KEY` on the end. That browser then shows the numbers in the footer and isn't counted. The copy on your own computer always shows them.
 

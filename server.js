@@ -34,9 +34,8 @@ http.createServer(async (req, res) => {
     if (req.method === 'POST' && (!req.headers['content-type']?.startsWith('application/json') || (req.headers.origin && req.headers.origin.replace(/^https?:\/\//, '') !== req.headers.host))) return send(403, { error: 'Forbidden' });
     const route = `${req.method} ${req.url.split('?')[0]}`;
     if (route === 'GET /') return send(200, await readFile(PAGE, 'utf8'), 'text/html');
-    if (route === 'GET /api/data') return send(200, { data: await load(), progress, canRefresh: !PUBLIC });
+    if (route === 'GET /api/data') return send(200, { data: await load(), progress });
     if (route === 'GET /api/progress') return send(200, progress);
-    if (route === 'POST /api/refresh') { if (PUBLIC) return send(403, { error: 'Forbidden' }); update(); return send(202, progress); }
     if (route === 'POST /api/visit') {
       const { id } = await body(req);
       if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) return send(400, { error: 'Bad request' });
