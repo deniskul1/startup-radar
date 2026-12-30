@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { refresh, progress } from './lib/refresh.js';
@@ -13,9 +14,22 @@ if (PUBLIC && store.kind !== 'postgres') { console.error('PUBLIC=1 needs DATABAS
 
 // With a database, GitHub refreshes every 12 hours, so only step in here if that has clearly stopped.
 const STALE = (store.kind === 'postgres' ? 26 : 12) * 3.6e6;
-let cached = null, cachedAt = 0;
-const load = async () => { if (store.kind === 'files') return store.load(); if (!cached || Date.now() - cachedAt > 5 * 60e3) { cached = await store.load(); cachedAt = Date.now(); } return cached; };
-const update = async () => { await refresh(); cached = null; };
+// Results change twice a day, so ask the database every 5 minutes and re-read them only if there was a new search.
+let cached = null, cachedRun = null, checkedAt = 0, loading = null;
+const reload = async () => {
+  const run = await store.latest();
+  if (!cached || run !== cachedRun) { cached = await store.load(); cachedRun = run; }
+  checkedAt = Date.now();
+};
+const load = async () => {
+  if (store.kind === 'files') return store.load();
+  if (!cached || Date.now() - checkedAt > 5 * 60e3) {
+    loading ??= reload().finally(() => { loading = null; });
+    try { await loading; } catch (e) { if (!cached) throw e; console.error(explain(e)); checkedAt = Date.now(); } // keep serving the last results
+  }
+  return cached;
+};
+const update = async () => { await refresh(); checkedAt = 0; };
 
 const sha = s => createHash('sha256').update(s).digest();
 /** Visitor numbers are for the owner: the local copy, or a browser that has the key. */
@@ -28,7 +42,12 @@ async function body(req) {
 }
 
 http.createServer(async (req, res) => {
-  const send = (code, value, type = 'application/json') => { res.writeHead(code, { 'content-type': type + '; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' }); res.end(type === 'application/json' ? JSON.stringify(value) : value); };
+  const send = (code, value, type = 'application/json') => {
+    let out = type === 'application/json' ? JSON.stringify(value) : value; const zip = out.length > 2000 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
+    if (zip) out = gzipSync(out);
+    res.writeHead(code, { ...(zip && { 'content-encoding': 'gzip' }), vary: 'accept-encoding', 'content-type': type + '; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' });
+    res.end(out);
+  };
   try {
     if (!PUBLIC && !LOCAL.has(req.headers.host)) return send(403, { error: 'Forbidden' });
     if (req.method === 'POST' && (!req.headers['content-type']?.startsWith('application/json') || (req.headers.origin && req.headers.origin.replace(/^https?:\/\//, '') !== req.headers.host))) return send(403, { error: 'Forbidden' });

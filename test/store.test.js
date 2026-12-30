@@ -27,6 +27,7 @@ test('new roles are counted and keep their first-seen date', async () => {
   assert.equal((await save(0, [co('acme', [job(1)])])).newJobs, 0); // everything is new the first time, so don't say so
   assert.equal((await save(12, [co('acme', [job(1), job(2)])])).newJobs, 1);
   const d = await s.load();
+  assert.equal(await s.latest(), '2');
   assert.equal(d.newJobs, 1); assert.equal(d.firstRun, at(0)); assert.equal(d.updated, at(12));
   assert.deepEqual(d.companies[0].jobs.map(j => j.firstSeen), [at(0), at(12)]);
 });

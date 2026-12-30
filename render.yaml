@@ -1,0 +1,19 @@
+# Render setup: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: startupradar # gives startupradar.onrender.com if the name is free
+    runtime: node
+    plan: free
+    region: oregon # closest to the database
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: node server.js
+    healthCheckPath: /api/progress
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: PUBLIC
+        value: "1"
+      - key: DATABASE_URL
+        sync: false # Render asks for it; never stored in this file
+      - key: STATS_KEY
+        generateValue: true
